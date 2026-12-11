@@ -1,0 +1,58 @@
+# 전용 정적 영상만 검사·게시한다. 공개 배포는 PD 승인 뒤 main에서 수동 실행한다.
+name: Gameplay video Pages
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - ".github/workflows/gameplay-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gameplay-pages-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original MP4 and isolated publish directory
+        shell: bash
+        run: |
+          echo '5911403c0cd3df67d1b27b20c0124c4e4182b4979f22047b47dc955ecf10204a  site/videos/tom-45/PR19-Mac-gameplay-30s.mp4' | sha256sum --check --strict
+          test "$(stat -c %s site/videos/tom-45/PR19-Mac-gameplay-30s.mp4)" = 22989011
+          test -f site/index.html
+          test -f site/videos/tom-45/index.html
+          test "$(find site -type f | wc -l)" -eq 3
+          test -z "$(find site -type l -print)"
+
+  deploy:
+    # PR 및 다른 브랜치의 수동 실행은 공개 게시할 수 없다.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # Pages 설정을 자동 생성하지 않는다. 사전 활성화되지 않으면 실패한다.
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: false
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Deploy video site
+        id: deployment
+        uses: actions/deploy-pages@v4
